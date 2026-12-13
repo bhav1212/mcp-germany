@@ -37,6 +37,35 @@ uv run --locked mcp-germany inspect --live
 
 The first command launches a local stdio server, connects a real MCP client, discovers its tools and requests an official Jobsuche link without network access. The second calls OpenHolidays. To serve a client, use `uv run --locked mcp-germany` without `inspect`.
 
+## Find a DWD warning-region ID
+
+The `warnings` tool takes a DWD **WarncellID**, not a postcode, place name or
+five-digit observation-station code. Use the DWD's
+[CAP-DWD profile, section 3.6](https://www.dwd.de/DE/leistungen/opendata/help/warnungen/cap_dwd_profile_en_pdf_2_1_14.pdf?__blob=publicationFile&v=2)
+to identify the warning-area type and its official municipality key. Its table
+lists `109187000` for Kreis Rosenheim, for example. Keep the ID as a string;
+different area types can refer to different geographical coverage.
+
+In an MCP client connected using the quickstart configuration, call `warnings`
+with these arguments:
+
+```json
+{"region": "109187000"}
+```
+
+Read the response's `source`, `feed_time_ms`, `region` and `data` fields together:
+
+- `data: []` means the fetched feed has no entries for that ID. It does not
+  establish that the ID exists or that the area is safe; the tool does not
+  validate IDs against an area catalogue.
+- A malformed ID such as `Rosenheim` raises `Use a numeric DWD warning region ID.`
+  before any request. The current parser accepts 8 or 9 digits; passing that
+  shape check alone does not establish a real warning area.
+- A request failure or `DWD warning response changed format.` is an error, not
+  an empty warning list. Recheck the source and feed timestamp before use.
+
+This feed is not an emergency-alerting service.
+
 ## Configuration
 
 Use the [Claude Desktop / generic stdio configuration](examples/claude-desktop.json), replacing the directory with your absolute checkout path (and `uv` with its absolute path if needed). Put optional provider credentials in your local `.env`, never the example file. Keep the program in stdio mode. No LLM, HTTP listener or externally hosted MCP service is needed. DB and Destatis adapters have contract tests, not a claim of verification against someone's private subscription.
