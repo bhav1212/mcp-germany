@@ -1,0 +1,64 @@
+# Bundesdaten Desk (`mcp-germany`)
+
+![Status: alpha](https://img.shields.io/badge/status-alpha-205782)
+
+One read-only MCP server for German public data, with source attribution and explicit access requirements.
+
+![Transcript from a real MCP client session listing and calling tools](docs/demo.png)
+
+## The problem
+
+A timetable subscription, a weather observation and a public website are not interchangeable APIs. The server exposes narrowly scoped tools and tells clients whether they received data or just a link.
+
+## Features, credentials and terms
+
+Provider review: **2026-12-13**. The Apache license covers code, not third-party data. The server uses fixed providers, bounded responses, timeouts, per-process per-host throttling, and no automatic retries.
+
+| Tool | Access and output |
+|---|---|
+| `holidays` | Public and school holidays for all 16 Bundesländer. [OpenHolidays API](https://www.openholidaysapi.org/en/), no key; [ODbL](https://www.openholidaysapi.org/de/faq/). Two recorded responses in `tests/fixtures` are from its DE-BW query for 2025-01-01, not Apache-licensed synthetic data. |
+| `observation`, `warnings` | No key. [DWD Open Data](https://opendata.dwd.de/weather/) station POI observations and DWD WarnWetter headlines, with timestamps. [DWD attribution / CC BY 4.0](https://www.dwd.de/DE/service/rechtliche_hinweise/rechtliche_hinweise.html). Not for emergency alerting. |
+| `timetable` | Planned arrivals/departures for an EVA station and hour. Subscribe to [DB Timetables](https://developers.deutschebahn.com/db-api-marketplace/apis/product/timetables); provide your own `DB_CLIENT_ID` and `DB_API_KEY`. Attribute Deutsche Bahn, CC BY 4.0. Not a real-time delay forecast. |
+| `connections` | Journey options from your own loopback MOTIS instance (`MOTIS_LOCAL_ORIGIN`), using its [v6 plan endpoint](https://github.com/motis-project/motis/blob/v2.11.4/openapi.yaml). Bring a licensed timetable feed. The public [Transitous service](https://transitous.org/api/) restricts automated use; this tool does not send agent traffic there. |
+| `statistics` | Bounded flat-CSV sample for a GENESIS table and year. Bring your own read-only `GENESIS_TOKEN`; see the [official Destatis API examples](https://github.com/StatistischesBundesamt/GENESIS-Online). Retain Destatis attribution and the table's reuse notices. |
+| `jobs_search` | Creates an official Bundesagentur für Arbeit job-search **link**, not a listings API. The [BA terms](https://www.arbeitsagentur.de/nutzungsbedingungen) describe agreements for redistribution. No scraping, borrowed app keys or applicant data. |
+
+## Quickstart
+
+With Git and [uv](https://docs.astral.sh/uv/):
+
+```sh
+git clone https://github.com/bhav1212/mcp-germany.git
+cd mcp-germany
+uv run --locked mcp-germany inspect
+uv run --locked mcp-germany inspect --live
+```
+
+The first command launches a local stdio server, connects a real MCP client, discovers its tools and requests an official Jobsuche link without network access. The second calls OpenHolidays. To serve a client, use `uv run --locked mcp-germany` without `inspect`.
+
+## Configuration
+
+Use the [Claude Desktop / generic stdio configuration](examples/claude-desktop.json), replacing the directory with your absolute checkout path (and `uv` with its absolute path if needed). Put optional provider credentials in your local `.env`, never the example file. Keep the program in stdio mode. No LLM, HTTP listener or externally hosted MCP service is needed. DB and Destatis adapters have contract tests, not a claim of verification against someone's private subscription.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Client[MCP client] -->|stdio| Tools[Typed read-only tools]
+  Tools --> Public[DWD / OpenHolidays]
+  Tools -->|own credentials| Registered[DB / Destatis]
+  Tools -->|configured| Local[MOTIS]
+  Tools --> Link[Human Jobsuche link]
+```
+
+## Roadmap
+
+Approved BA partner integration if usage rights are secured, station discovery, richer delay information and regional warning lookup. An empty alert result is not an all-clear.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Use fixtures in CI, document provenance, and never record authentication headers.
+
+## License
+
+[Apache-2.0](LICENSE) for code. Data licenses are listed above.
