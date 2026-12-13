@@ -4,8 +4,9 @@ import json
 import os
 import re
 import time
-from datetime import date
+from datetime import date, datetime
 from threading import Lock
+from typing import Literal
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -17,7 +18,7 @@ LOCK = Lock()
 LAST = {}
 
 
-def fetch(url, *, method="GET", params=None, data=None, headers=None):
+def fetch(url, *, method="GET", params=None, data=None, json_body=None, headers=None):
     domain = urlsplit(url).hostname
     with LOCK:
         time.sleep(max(0, 1.05 - (time.monotonic() - LAST.get(domain, 0))))
@@ -28,6 +29,7 @@ def fetch(url, *, method="GET", params=None, data=None, headers=None):
             url,
             params=params,
             data=data,
+            json=json_body,
             headers={"User-Agent": UA, **(headers or {})},
             timeout=18,
             follow_redirects=False,
@@ -124,6 +126,49 @@ def warnings(region: str):
             for r in obj["warnings"].get(region, [])
         ],
         "notice": "Not an emergency service. Empty means no entries for this ID in this feed.",
+    }
+
+
+def station_board(
+    eva: str,
+    start: datetime,
+    direction: Literal["departures", "arrivals"] = "departures",
+):
+    if (
+        not re.fullmatch(r"\d{7}", eva)
+        or start.utcoffset() is None
+        or direction not in {"departures", "arrivals"}
+    ):
+        raise ValueError(
+            "Use a seven-digit EVA ID, an offset-aware start time and a board direction."
+        )
+    if not os.getenv("DB_CLIENT_ID") or not os.getenv("DB_API_KEY"):
+        raise ValueError("Configure your own subscribed DB OpenBoards credentials.")
+    url = f"https://apis.deutschebahn.com/db-api-marketplace/apis/open-boards/v1/{direction}"
+    board = json.loads(
+        fetch(
+            url,
+            method="POST",
+            headers={
+                "DB-Client-Id": os.environ["DB_CLIENT_ID"],
+                "DB-Api-Key": os.environ["DB_API_KEY"],
+            },
+            json_body={
+                "stopPlaceOrStation": {"evaNumbers": [eva]},
+                "timeWindow": {"timeStart": start.isoformat()},
+                "maxViaStops": 1,
+                "maxEntriesPerTransportType": 3,
+                "languages": ["deu"],
+            },
+        )
+    )
+    if not isinstance(board, (dict, list)):
+        raise ValueError("Unexpected OpenBoards response.")
+    return {
+        "source": url,
+        "attribution": "Deutsche Bahn / DB InfraGO, OpenBoards; retain the provider's notices.",
+        "direction": direction,
+        "data": board,
     }
 
 

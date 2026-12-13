@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -76,3 +76,25 @@ def test_contract_responses_and_limits(monkeypatch):
         ),
     )
     assert p.warnings("12345678")["data"][0]["headline"] == "Example"
+
+
+def test_current_openboards_request_matches_documented_contract(monkeypatch):
+    monkeypatch.setenv("DB_CLIENT_ID", "fixture")
+    monkeypatch.setenv("DB_API_KEY", "fixture")
+
+    def fetch(url, *, method, headers, json_body):
+        assert url.endswith("/open-boards/v1/arrivals") and method == "POST"
+        assert json_body["stopPlaceOrStation"] == {"evaNumbers": ["8000105"]}
+        assert json_body["timeWindow"]["timeStart"].endswith("+01:00")
+        assert (
+            json_body["maxEntriesPerTransportType"] == 3
+            and headers["DB-Client-Id"] == "fixture"
+        )
+        return b'{"boardItems":[]}'
+
+    monkeypatch.setattr(p, "fetch", fetch)
+    assert p.station_board(
+        "8000105", datetime.fromisoformat("2026-12-13T10:00+01:00"), "arrivals"
+    )["data"] == {"boardItems": []}
+    with pytest.raises(ValueError, match="offset-aware"):
+        p.station_board("8000105", datetime(2026, 12, 13, 10))

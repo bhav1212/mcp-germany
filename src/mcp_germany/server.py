@@ -11,6 +11,10 @@ from . import providers as p
 
 mcp = FastMCP("Bundesdaten Desk")
 for fn, desc in [
+    (
+        p.station_board,
+        "Current DB OpenBoards station arrivals or departures. Requires your subscribed DB credentials and an offset-aware start time.",
+    ),
     (p.holidays, "Public or school holidays by Bundesland. Inclusive ISO date range."),
     (
         p.observation,
